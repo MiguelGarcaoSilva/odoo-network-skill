@@ -1,6 +1,6 @@
 ---
 name: odoo-network
-description: The user's side of Odoo's Network Management app. Hours - log or fill timesheet entries on the right contract with descriptions drawn from the day's git history, read how many hours a contract has or is missing, correct or delete entries. Refunds - submit an expense for the company to pay back, with its receipt attached, and follow its state. Use whenever the user mentions Odoo, logging hours, the timesheet, an expense, a receipt to claim or a refund request.
+description: The user's side of Odoo's Network Management app. Hours - log or fill timesheet entries on the right contract with descriptions drawn from the day's git history, read how many hours a contract has or is missing, correct or delete entries. Refunds - submit an expense for the company to pay back, with its receipt attached, and follow its state. Network invoice - attach the user's monthly invoice to the company's invoice line and follow its payment. Use whenever the user mentions Odoo, logging hours, the timesheet, an expense, a receipt to claim, a refund request or their monthly invoice.
 allowed-tools: Bash(python3:*), Bash(git log:*), Bash(security add-generic-password:*)
 ---
 
@@ -8,7 +8,7 @@ allowed-tools: Bash(python3:*), Bash(git log:*), Bash(security add-generic-passw
 
 Two models of Odoo's Network Management app (not the standard Timesheets or
 Expenses apps): hours are rows of `timesheet_entry`, expenses are rows of
-`refund_request`. `scripts/odoo_network.py` talks to the Odoo named in
+`refund_request`, monthly invoices are rows of `network_invoice`. `scripts/odoo_network.py` talks to the Odoo named in
 `~/.config/odoo-network/config` over the JSON-2 API with the user's API key.
 
 ```bash
@@ -23,8 +23,11 @@ python3 $O delete <id>
 # refunds
 python3 $O refunds [--from D --to D]      # your requests and their state
 python3 $O refund-options [--search TEXT] # approvers, and cost centers matching TEXT
-python3 $O refund --date 2026-11-26 --amount 36.80 --cost-center workshop --approver marta --desc "..." --file ~/Downloads/receipt.pdf --dry-run
+python3 $O refund --date 2026-11-26 --amount 36.80 --cost-center acme --approver jane --desc "..." --file ~/Downloads/receipt.pdf --dry-run
 python3 $O refund-file <id> ~/Downloads/receipt.pdf   # attach the receipt to a Draft request
+# network invoice
+python3 $O invoices [--limit N]           # monthly invoice lines, amounts, state, document
+python3 $O invoice-file <id> ~/Documents/invoice.pdf --dry-run   # attach the invoice once the line waits for it
 ```
 
 Times on the command line are **local** (`ODOO_TZ`, else the computer's time
@@ -113,8 +116,8 @@ request can be corrected and its receipt replaced.
    belongs to. Take them from "Your rules" or ask. Only the approvers that
    `refund-options` lists can be picked.
 4. **Description.** What was bought, the period it covers, and what it was
-   for, in a line finance understands: "GitHub Copilot subscription, 26 Nov to
-   16 Dec, for the AI training workshop".
+   for, in a line finance understands: "Design software subscription, 1 to 30
+   Nov, for the Acme website project".
 5. **Plan, confirm, submit.** Run `refund ... --dry-run` and show the line:
    date, amount, cost center, approver, bank account, receipt, description.
    This asks the company for money; wait for the user's ok, then run it
@@ -125,6 +128,30 @@ request can be corrected and its receipt replaced.
 
 "Where is my refund / what have I claimed" is `refunds`; it shows each
 request's state and the payment date, paid or expected.
+
+## Network invoice
+
+Each month the company creates one `network_invoice` line per member, dated
+the month's last day, with the net amount from their hours and the VAT and
+withholding rates. The member issues the matching invoice and attaches it.
+
+Path: **Draft** → **Waiting for Official Document** → **Waiting for Official
+Document Approval** → **Waiting for Payment** → **Paid**. Only the company
+moves a line out of Draft. The PDF can be attached only in the two "Waiting
+for Official Document" states and until it is approved; attaching it is the
+whole submission (the form has no button). Document number and issue date are
+filled by the company.
+
+1. **The line.** `invoices`: take the month's line and its state. In Draft,
+   say so and stop: nothing can be attached yet.
+2. **The document.** Read the PDF. Its net value, VAT and withholding must
+   equal the line's `net`, `VAT` and `IRS`: any difference, show both and ask
+   instead of attaching.
+3. **Plan, confirm, attach.** `invoice-file <id> <pdf> --dry-run`, show it,
+   wait for the user's ok, then run it without `--dry-run`. Done when
+   `invoices` shows the file on the line and the user has seen it.
+
+"Has my invoice been paid" is `invoices`.
 
 ## Your rules (edit this section; it is yours)
 

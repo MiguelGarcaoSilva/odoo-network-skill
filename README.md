@@ -9,6 +9,9 @@ the terminal:
 - **Refunds.** Claim an expense the company pays back: the agent reads the
   receipt, fills the request, attaches the file and submits it to the
   approver. Then it tells you where each request stands.
+- **Monthly invoice.** Attach your invoice to the line the company opened for
+  the month, after checking its amounts against the line, and see when it
+  is paid.
 
 The Odoo installs this was built on serve no MCP endpoint, so the skill
 talks to Odoo's JSON-2 API with a personal API key. It needs **Odoo 19 or
@@ -18,8 +21,8 @@ XML-RPC (hours only). Stdlib Python 3.9+, nothing to install (Windows needs
 only where the key is stored differs.
 
 **Compatibility.** The script works with two models of the Network Management
-app: `timesheet_entry` (contracts, accounts, principals) and `refund_request`
-(through its submit wizard). It does not drive the standard Odoo Timesheets
+app: `timesheet_entry` (contracts, accounts, principals), `refund_request`
+(through its submit wizard) and `network_invoice` (attach the document only). It does not drive the standard Odoo Timesheets
 (`account.analytic.line`) or Expenses (`hr.expense`) apps.
 
 ## Install
@@ -58,6 +61,7 @@ In any Claude Code session:
 - "How many hours do I have this month? How many are missing on research?"
 - "The receipt in my Downloads is the train to the Acme workshop; claim it."
 - "Where are my refunds? Has the October one been paid?"
+- "Upload my November invoice; it is in ~/Documents/invoices."
 
 ### Example sessions
 
