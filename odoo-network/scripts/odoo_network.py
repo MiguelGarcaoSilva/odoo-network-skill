@@ -31,6 +31,11 @@ Refund requests (expenses the company pays back):
                                  submit one request; without --file it stays in Draft
   refund-file ID PATH [--dry-run] attach the document to a request still in Draft or Refused
 
+Network invoices (the monthly invoice the company pays you for your hours):
+  invoices                       your invoice lines and their state
+  invoice-file ID PATH [--dry-run]
+                                 attach your invoice (.pdf) once the line waits for it
+
 `--contract` takes an id or a substring of the account / project / role of an
 active contract (e.g. "acme"). One call = one entry, so a wrong line is one line.
 `--cost-center` and `--approver` take an id or a substring of the name, the same way.
@@ -444,6 +449,55 @@ def cmd_refund_file(o: Odoo, a) -> None:
     print("after:"); print_refunds(o.call("refund_request", "read", ids=[a.id], fields=REFUND_FIELDS))
 
 
+# ---------------------------------------------------------------- network invoices
+# `network_invoice`: the company creates one line per member and month, in Draft. Only it
+# moves the line on, to "Waiting for Official Document"; from then until the document is
+# approved the form takes the member's PDF (the field is a PDF viewer), and that write is
+# the whole submission: the form has no button. Document number and issue date are
+# filled by the company.
+INVOICE_FIELDS = ["identifier", "date", "state", "net_total", "vat_total", "irs_total", "total_to_pay",
+                  "currency_id", "document_no", "issued_at", "file_name", "file_upload_date",
+                  "invoice_file_approved", "forecast_payment_date"]
+INVOICE_OPEN = ("waiting_official_document", "waiting_official_document_approval")
+
+
+def print_invoices(rows: list[dict]) -> None:
+    for r in rows:
+        cur = r["currency_id"][1] if r["currency_id"] else ""
+        doc = r["file_name"] or "no document"
+        if r["invoice_file_approved"]:
+            doc += " (approved)"
+        if r["document_no"]:
+            doc += f"  | {r['document_no']} issued {r['issued_at']}"
+        if r["forecast_payment_date"]:
+            doc += f"  | payment due {r['forecast_payment_date']}"
+        print(f"{r['id']}  {r['identifier']}  {r['date']}  net {r['net_total']:.2f}  VAT {r['vat_total']:.2f}  "
+              f"IRS {r['irs_total']:.2f}  to pay {r['total_to_pay']:.2f} {cur}  {r['state']}  | {doc}")
+
+
+def cmd_invoices(o: Odoo, a) -> None:
+    rows = o.call("network_invoice", "search_read", domain=[["network_member_user_id", "=", o.uid]],
+                  fields=INVOICE_FIELDS, order="date desc", limit=a.limit)
+    print_invoices(rows)
+
+
+def cmd_invoice_file(o: Odoo, a) -> None:
+    [r] = o.call("network_invoice", "read", ids=[a.id], fields=INVOICE_FIELDS)
+    if r["invoice_file_approved"]:
+        sys.exit(f"{r['identifier']}: its document is already approved and can no longer change")
+    if r["state"] not in INVOICE_OPEN:
+        sys.exit(f"{r['identifier']} is {r['state']}; the company has not opened it for the document yet "
+                 f"(it takes one in {' or '.join(INVOICE_OPEN)})")
+    if not a.path.lower().endswith(".pdf"):
+        sys.exit(f"{a.path}: the invoice form takes a .pdf")
+    name, data = read_doc(a.path)
+    print("before:"); print_invoices([r])
+    if a.dry_run:
+        print(f"DRY RUN would attach {name}"); return
+    o.call("network_invoice", "write", ids=[a.id], values={"file_name": name, "file": data})
+    print("after:"); print_invoices(o.call("network_invoice", "read", ids=[a.id], fields=INVOICE_FIELDS))
+
+
 # ---------------------------------------------------------------- main
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -497,6 +551,13 @@ def main(argv: list[str] | None = None) -> None:
     s = sub.add_parser("refund-file"); s.add_argument("id", type=int); s.add_argument("path")
     s.add_argument("--dry-run", action="store_true")
     s.set_defaults(fn=cmd_refund_file)
+
+    s = sub.add_parser("invoices"); s.add_argument("--limit", type=int, default=6, help="newest N lines (default 6)")
+    s.set_defaults(fn=cmd_invoices)
+
+    s = sub.add_parser("invoice-file"); s.add_argument("id", type=int); s.add_argument("path")
+    s.add_argument("--dry-run", action="store_true")
+    s.set_defaults(fn=cmd_invoice_file)
 
     a = p.parse_args(argv)
     try:
