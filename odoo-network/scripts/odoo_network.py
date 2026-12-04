@@ -145,6 +145,8 @@ class Odoo:
 # ---------------------------------------------------------------- time helpers
 def to_utc(day: dt.date, hhmm: str) -> dt.datetime:
     h, m = (int(x) for x in hhmm.split(":"))
+    if (h, m) == (24, 0):  # a block that ends at midnight ends at the next day's 00:00
+        return dt.datetime.combine(day + dt.timedelta(days=1), dt.time(0, 0), tzinfo=TZ).astimezone(dt.timezone.utc)
     return dt.datetime.combine(day, dt.time(h, m), tzinfo=TZ).astimezone(dt.timezone.utc)
 
 
